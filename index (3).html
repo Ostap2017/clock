@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Годинник</title>
+<style>
+:root{--bg:#f7f7f7;--card:#fff;--fg:#000;--mut:#777;--dim:#b4b4b4;--line:#ddd;--blue:#3482ff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#000;--card:#1c1c1c;--fg:#f2f2f2;--mut:#999;--dim:#555;--line:#333}}
+:root[data-t=light]{color-scheme:light;--bg:#f7f7f7;--card:#fff;--fg:#000;--mut:#777;--dim:#b4b4b4;--line:#ddd}
+:root[data-t=dark]{color-scheme:dark;--bg:#000;--card:#1c1c1c;--fg:#f2f2f2;--mut:#999;--dim:#555;--line:#333}
+*{box-sizing:border-box;margin:0;font-family:system-ui,sans-serif}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-variant-numeric:tabular-nums}
+#app{max-width:430px;height:100%;margin:auto;display:flex;flex-direction:column;position:relative;overflow:hidden}
+button,input,select{font-size:16px;color:inherit;background:none;border:0;cursor:pointer}
+header{display:flex;justify-content:flex-end;gap:12px;padding:8px 20px}header button{font-size:28px;width:40px;height:40px}
+h1{font-weight:400;font-size:34px;padding:8px 28px 16px}
+main{flex:1;overflow:auto;padding:0 12px 90px;display:flex;flex-direction:column}
+nav{display:flex;border-top:1px solid var(--line);padding:8px 0}
+nav button{flex:1;min-width:0;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+nav svg{display:block;margin:0 auto 2px;width:28px;height:28px;fill:currentColor}
+nav .on{color:var(--fg);font-weight:600}
+.card{background:var(--card);border-radius:22px;padding:16px 20px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.group{background:var(--card);border-radius:22px;margin-bottom:16px;padding:4px 0}.group>*{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:16px 20px}
+h2{font-size:15px;font-weight:400;color:#8a90b0;padding:8px 20px}
+select,.val{color:var(--mut);text-align:right}
+input[type=range]{width:100%;accent-color:var(--blue)}
+.big{font-size:40px;font-weight:300}.off{color:var(--dim)}small{display:block;color:var(--mut);font-size:13px}
+.next{text-align:center;font-size:24px;padding:28px 20px}
+input[type=checkbox]{appearance:none;width:52px;height:30px;border-radius:20px;background:var(--line);position:relative;flex:none}
+input[type=checkbox]::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;top:4px;left:4px;transition:.2s}
+input:checked[type=checkbox]{background:var(--blue)}input:checked[type=checkbox]::after{left:26px}
+.ctl{margin-top:auto;display:flex;justify-content:center;gap:90px;padding:20px 0}
+.round,.fab{width:66px;height:66px;border-radius:40px;background:var(--card);color:var(--blue);font-size:22px;box-shadow:0 4px 14px #0002;flex:none}
+.wide{width:136px}.fab{position:absolute;right:28px;bottom:80px;font-size:36px}
+canvas{width:250px;height:250px;margin:0 auto 12px;flex:none;filter:drop-shadow(0 10px 20px #0004)}
+.center{text-align:center}
+.sw{font-size:64px;text-align:center;margin:auto 0}.sw.small{font-size:46px;margin:20px 0}
+.lap{display:flex;justify-content:space-between;padding:10px 24px;color:var(--mut)}
+.wheels{display:flex;justify-content:center;align-items:center;font-size:40px;margin:0 0 16px;flex:none}
+.wheel{height:250px;width:96px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;text-align:center}
+.wheel div{height:50px;line-height:50px;scroll-snap-align:center;color:var(--dim);font-size:32px}
+.wheel div.sel{color:var(--fg);font-size:46px}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 8px}
+.presets button{border:1px solid var(--line);border-radius:18px;padding:16px 0;color:var(--mut)}
+.presets .on{background:var(--line);color:var(--fg)}
+.sheet{position:absolute;inset:0;background:var(--bg);overflow:auto;padding:12px;z-index:5}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+<header><button id="add" aria-label="Додати місто">＋</button><button id="more" aria-label="Налаштування">⋮</button></header>
+<h1 id="title"></h1>
+<main id="main"></main>
+<nav id="nav"></nav>
+<div class="sheet" id="sheet" hidden></div>
+</div>
+<script>
+const $=s=>document.querySelector(s),all=s=>document.querySelectorAll(s),p=n=>String(n).padStart(2,'0');
+let S={alarms:[],presets:[],cities:['Europe/Kyiv'],am:'Світлячки',tm:'Таймер',vol:100,auto:30,snooze:5,theme:'auto'};
+try{if(localStorage.clk2)S={...S,...JSON.parse(localStorage.clk2)};else{S={...S,...JSON.parse(localStorage.clk),presets:[]};S.alarms=S.alarms.filter(a=>!['07:000','07:151','07:251','10:220','19:350'].includes(a[0]+a[2]))}}catch(e){}
+const save=()=>{try{localStorage.clk2=JSON.stringify(S)}catch(e){}};
+const theme=()=>document.documentElement.dataset.t=S.theme;theme();
+const icon=d=>`<svg viewBox="0 0 24 24">${d}</svg>`,hands=d=>`<path d="${d}" stroke="var(--bg)" stroke-width="2" fill="none"/>`;
+const tabs=[['Будильник',icon('<circle cx="12" cy="13" r="9"/><path d="M2 6l5-4 1 2-5 4zM22 6l-5-4-1 2 5 4z"/>'+hands('M12 8v5h4'))],['Світовий годинник',icon('<circle cx="12" cy="12" r="10"/>'+hands('M12 6v6h5'))],['Секундомір',icon('<circle cx="12" cy="14" r="9"/><path d="M8 1h8v3H8z"/>'+hands('M12 8v6'))],['Таймер',icon('<path d="M5 2h14v3c0 4-4 5-4 7s4 3 4 7v3H5v-3c0-4 4-5 4-7S5 9 5 5z"/>')]];
+const cities={'Europe/Kyiv':'Київ','Europe/London':'Лондон','Europe/Warsaw':'Варшава','Europe/Berlin':'Берлін','America/New_York':'Нью-Йорк','Asia/Tokyo':'Токіо','Asia/Dubai':'Дубай'};
+let tab=0,sw={base:0,start:0,laps:[]},tm={val:0,left:0,end:0},ac,ring,lastMin='',shown='';
+const elapsed=()=>sw.base+(sw.start?Date.now()-sw.start:0);
+const fmt=ms=>`${p(ms/60000|0)}:${p(ms/1000%60|0)}.${p(ms/10%100|0)}`;
+const hms=s=>`${p(s/3600|0)}:${p(s/60%60|0)}:${p(s%60)}`;
+function audio(){ac=ac||new AudioContext();ac.resume()}
+function beep(name){const notes={'Світлячки':[880,1175,1319],'Таймер':[1000,1000,1000],'Дзвін':[523,659,784]}[name];
+notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.2;o.frequency.value=f;g.gain.setValueAtTime(S.vol/300+.001,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)})}
+function sheet(html){const s=$('#sheet');s.hidden=false;s.innerHTML=html;return s}
+const close=()=>{$('#sheet').hidden=true;save();render()};
+function alarmScreen(text,melody,snooze){audio();clearInterval(ring);beep(melody);const t0=Date.now();
+const stop=()=>{clearInterval(ring);close()};
+ring=setInterval(()=>{beep(melody);if(Date.now()-t0>S.auto*60000)stop()},1200);
+sheet(`<div class="next big">${text}</div><div class="ctl">${snooze?'<button class="round wide" id="sn">Відкласти</button>':''}<button class="round wide" id="st">Стоп</button></div>`);
+$('#st').onclick=stop;if(snooze)$('#sn').onclick=()=>{stop();setTimeout(()=>alarmScreen(text,melody,1),S.snooze*60000)}}
+function nextText(){const now=new Date();let best=1e9;
+S.alarms.forEach(([t,on,wk])=>{if(!on)return;const [h,m]=t.split(':');for(let d=0;d<8;d++){const x=new Date(now);x.setDate(x.getDate()+d);x.setHours(h,m,0,0);if(x>now&&(!wk||x.getDay()%6)){best=Math.min(best,Math.ceil((x-now)/60000));break}}});
+if(!S.alarms.length)return'Будильників ще немає. Натисніть +';if(best==1e9)return'Усі будильники вимкнені';const d=best/1440|0;return`Будильник задзвенить через: ${d?d+' дн ':''}${best/60%24|0} год ${best%60} хв`}
+
+function render(){
+$('#title').textContent=tabs[tab][0];$('#add').hidden=tab!=1;
+$('#nav').innerHTML=tabs.map((t,i)=>`<button class="${i==tab?'on':''}">${t[1]}${t[0]}</button>`).join('');
+all('nav button').forEach((b,i)=>b.onclick=()=>{tab=i;tm.val=0;render()});
+$('.fab')?.remove();const M=$('#main');
+if(tab==0){M.innerHTML=`<div class="next" id="next">${nextText()}</div>`+S.alarms.map(([t,on,wk],i)=>`<div class="card"><div data-e="${i}" style="flex:1;cursor:pointer"><div class="big ${on?'':'off'}">${t}</div><small>${wk?'По буднях':'Один раз'}</small></div><input type="checkbox" ${on?'checked':''} aria-label="${t}"></div>`).join('');
+all('main input').forEach((c,i)=>c.onchange=()=>{audio();S.alarms[i][1]=+c.checked;save();render()});
+all('[data-e]').forEach((c,i)=>c.onclick=()=>edit(i));
+const f=document.createElement('button');f.className='fab';f.textContent='+';f.onclick=()=>edit(-1);$('#app').insertBefore(f,$('#sheet'))}
+if(tab==1){shown='';M.innerHTML=`<canvas id="cv" width="520" height="520"></canvas><div class="center" style="font-size:32px" id="now"></div><div class="center" style="color:var(--mut);margin-bottom:24px" id="date"></div>`+S.cities.map((z,i)=>`<div class="card"><div><b>${cities[z]}</b><small data-d="${z}"></small></div><div class="big" data-z="${z}"></div><button data-x="${i}" aria-label="Видалити">✕</button></div>`).join('');
+all('[data-x]').forEach(b=>b.onclick=()=>{S.cities.splice(b.dataset.x,1);save();render()})}
+if(tab==2){const run=sw.start,has=elapsed()>0;M.innerHTML=`<div class="sw ${sw.laps.length?'small':''}" id="swt">${fmt(elapsed())}</div>`+sw.laps.map((l,i,a)=>`<div class="lap"><span>${p(i+1)}</span><span>+ ${fmt(l-(a[i-1]||0))}</span><span>${fmt(l)}</span></div>`).reverse().join('')+`<div class="ctl">${has?`<button class="round" id="l" aria-label="${run?'Коло':'Скинути'}">${run?'⚑':'■'}</button>`:''}<button class="round ${has?'':'wide'}" id="g" aria-label="Старт або пауза">${run?'❚❚':'▶'}</button></div>`;
+$('#g').onclick=()=>{if(run){sw.base=elapsed();sw.start=0}else sw.start=Date.now();render()};
+if(has)$('#l').onclick=()=>{if(run)sw.laps.push(elapsed());else sw={base:0,start:0,laps:[]};render()}}
+if(tab==3){if(tm.left){M.innerHTML=`<div class="sw" id="tmt">${hms(Math.ceil(tm.left/1000))}</div><div class="ctl"><button class="round" id="x" aria-label="Скасувати">■</button><button class="round" id="g" aria-label="Старт або пауза">${tm.end?'❚❚':'▶'}</button></div>`;
+$('#x').onclick=()=>{tm={val:0,left:0,end:0};render()};$('#g').onclick=()=>{tm.end=tm.end?0:Date.now()+tm.left;render()}}
+else{M.innerHTML=`<div class="wheels" id="w"></div><div class="presets">${S.presets.map(s=>`<button data-s="${s}" class="${s==tm.val?'on':''}">${hms(s)}</button>`).join('')}<button id="sp"></button></div><div class="ctl"><button class="round wide" id="g" aria-label="Старт">▶</button></div>`;
+const v=[tm.val/3600|0,tm.val/60%60|0,tm.val%60];
+wheels($('#w'),v,[24,60,60],()=>{tm.val=v[0]*3600+v[1]*60+v[2];all('[data-s]').forEach(b=>b.classList.toggle('on',+b.dataset.s==tm.val));$('#sp').textContent=S.presets.includes(tm.val)?'− Видалити':'＋ Додати'});
+$('#sp').onclick=()=>{if(!tm.val)return;S.presets=S.presets.includes(tm.val)?S.presets.filter(x=>x!=tm.val):[...S.presets,tm.val];save();render()};
+all('[data-s]').forEach(b=>b.onclick=()=>{tm.val=+b.dataset.s;render()});
+$('#g').onclick=()=>{if(!tm.val)return;audio();tm.left=tm.val*1000;tm.end=Date.now()+tm.left;render()}}}
+tick()}
+
+// барабани: три копії чисел, щоб прокрутка була «по колу»
+function wheels(box,v,max,cb){max.forEach((n,k)=>{if(k)box.append(':');const w=document.createElement('div');w.className='wheel';
+w.innerHTML='<div></div><div></div>'+Array.from({length:n*3},(_,i)=>`<div>${p(i%n)}</div>`).join('')+'<div></div><div></div>';box.append(w);
+let sel,t;const mark=()=>{const i=Math.round(w.scrollTop/50);sel?.classList.remove('sel');sel=w.children[i+2];sel?.classList.add('sel');v[k]=i%n;cb()};
+w.scrollTop=(n+v[k])*50;mark();
+w.onscroll=()=>{mark();clearTimeout(t);t=setTimeout(()=>{const i=Math.round(w.scrollTop/50);if(i<n||i>=2*n)w.scrollTop=(n+i%n)*50},150)}})}
+
+function edit(i){const a=i<0?['07:00',1,0]:S.alarms[i];
+sheet(`<h1>${i<0?'Новий будильник':'Будильник'}</h1><div class="wheels" id="w"></div><label class="card">По буднях<input type="checkbox" id="wk" ${a[2]?'checked':''}></label><div class="ctl">${i<0?'':'<button class="round wide" id="del">Видалити</button>'}<button class="round wide" id="ok">Зберегти</button></div><button id="no" style="width:100%">Скасувати</button>`);
+const v=a[0].split(':').map(Number);wheels($('#w'),v,[24,60],()=>{});
+$('#ok').onclick=()=>{audio();const n=[p(v[0])+':'+p(v[1]),1,+$('#wk').checked];if(i<0)S.alarms.push(n);else S.alarms[i]=n;S.alarms.sort();close()};
+$('#no').onclick=close;if(i>=0)$('#del').onclick=()=>{S.alarms.splice(i,1);close()}}
+
+const sel=(k,list)=>`<select data-k="${k}">${list.map(([v,n])=>`<option value="${v}" ${S[k]==v?'selected':''}>${n}</option>`).join('')}</select>`;
+const mins=a=>a.map(x=>[x,x+' хв']),mel=['Світлячки','Таймер','Дзвін'].map(x=>[x,x]);
+$('#more').onclick=()=>{const s=sheet(`<button id="back" style="font-size:32px;padding:8px 16px" aria-label="Назад">←</button><h1>Налаштування</h1>
+<h2>Вигляд</h2><div class="group"><label>Тема${sel('theme',[['auto','Як на пристрої'],['light','Біла'],['dark','Чорна']])}</label></div>
+<h2>Налаштування годинника</h2><div class="group"><div>Дата та час<span class="val">З пристрою</span></div></div>
+<h2>Загальні налаштування</h2><div class="group"><label>Мелодія будильника${sel('am',mel)}</label><label>Мелодія таймера${sel('tm',mel)}</label><label>Гучність мелодії<input type="range" data-k="vol" value="${S.vol}"></label><label>Автовимкнення${sel('auto',mins([5,10,30,60]))}</label><label>Відкласти будильник на${sel('snooze',mins([5,10,15]))}</label></div>
+<small class="center">Будильник і таймер дзвонять, лише поки сторінка відкрита.</small>`);
+s.querySelectorAll('[data-k]').forEach(e=>e.onchange=()=>{const k=e.dataset.k;S[k]=e.value;save();if(k=='theme'){theme();shown=''}else if(['am','tm','vol'].includes(k)){audio();beep(k=='tm'?S.tm:S.am)}});
+$('#back').onclick=close};
+$('#add').onclick=()=>{sheet('<h1>Додати місто</h1>'+Object.entries(cities).map(([z,n])=>`<button class="card" style="width:100%" data-z2="${z}">${n}</button>`).join(''));
+all('[data-z2]').forEach(b=>b.onclick=()=>{if(!S.cities.includes(b.dataset.z2))S.cities.push(b.dataset.z2);close()})};
+
+function dial(d){const c=$('#cv').getContext('2d');c.setTransform(1,0,0,1,260,260);c.clearRect(-260,-260,520,520);
+c.fillStyle='#303030';c.beginPath();c.arc(0,0,258,0,7);c.fill();
+const line=(a,r1,r2,w,col)=>{c.strokeStyle=col;c.lineWidth=w;c.lineCap='round';c.beginPath();c.moveTo(Math.sin(a)*r1,-Math.cos(a)*r1);c.lineTo(Math.sin(a)*r2,-Math.cos(a)*r2);c.stroke()};
+for(let i=0;i<60;i++)line(i*Math.PI/30,230,246,5,i%5?'#555':'#ddd');
+c.fillStyle='#fff';c.font='48px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
+for(let i=1;i<13;i++)c.fillText(i,Math.sin(i*Math.PI/6)*193,-Math.cos(i*Math.PI/6)*193);
+const s=d.getSeconds(),m=d.getMinutes()+s/60,h=d.getHours()%12+m/60;
+line(h*Math.PI/6,0,155,14,'#fff');line(m*Math.PI/30,0,235,12,'#fff');line(s*Math.PI/30,-70,240,5,'#3482ff')}
+
+function tick(){const d=new Date(),min=p(d.getHours())+':'+p(d.getMinutes());
+if(min!=lastMin){lastMin=min;let hit=0;S.alarms.forEach(a=>{if(a[1]&&a[0]==min&&(!a[2]||d.getDay()%6)){hit=1;if(!a[2]){a[1]=0;save()}}});
+if(hit)alarmScreen(min,S.am,1);else if(tab==0&&$('#next'))$('#next').textContent=nextText()}
+if(tm.end){tm.left=tm.end-Date.now();if(tm.left<=0){tm={val:0,left:0,end:0};if(tab==3)render();alarmScreen('Час вийшов',S.tm)}else if(tab==3&&$('#tmt'))$('#tmt').textContent=hms(Math.ceil(tm.left/1000))}
+if(tab==1&&$('#cv')&&shown!==d.getSeconds()){shown=d.getSeconds();dial(d);$('#now').textContent=d.toLocaleTimeString('uk');$('#date').textContent='Місцевий час '+d.toLocaleDateString('uk',{day:'numeric',month:'long'});
+all('[data-z]').forEach(e=>e.textContent=d.toLocaleTimeString('uk',{timeZone:e.dataset.z,hour:'2-digit',minute:'2-digit'}));
+all('[data-d]').forEach(e=>e.textContent=d.toLocaleDateString('uk',{timeZone:e.dataset.d,day:'numeric',month:'short'}))}}
+setInterval(tick,50);render();
+// секундомір перемальовується з кожним кадром екрана
+(function frame(){if(tab==2&&sw.start&&$('#swt'))$('#swt').textContent=fmt(elapsed());requestAnimationFrame(frame)})();
+</script>
+</body>
+</html>
